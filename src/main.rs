@@ -1,24 +1,102 @@
 #![allow(non_snake_case)]
 
 mod player;
-mod screen;
 mod macros;
+mod theme;
+mod screen;
 
-use screen::Screen;
-use std::{sync::atomic::{AtomicBool, Ordering}, thread, time::Duration, io::stdin};
+use std::{io::{Write, stdin, stdout}, sync::atomic::{AtomicBool, Ordering}, thread, time::Duration};
+use player::Player;
+use dialoguer::Select;
+use crossterm::{cursor::{Hide, Show}, ExecutableCommand};
+use theme::CustomTheme;
+use screen::*;
 
 fn main()
 {
-    let mut screen = Screen::new();
+    clear();
 
-    screen.printTitle();
+    printTitle();
 
-    titleLoop(&mut screen);
+    titleLoop();
+
+    clear();
+
+    let theme = CustomTheme;
+
+    let items = vec!["Start", "Add Player", "Quit Game"];
+    let mut players: Vec<Player> = vec![];
+
+    let mut error: &str = "";
+
+    loop
+    {
+        if !players.is_empty()
+        {
+            println!("Players:");
+
+            for (i, player) in players.iter().enumerate()
+            {
+                if player.getComp()
+                {
+                    println!(" {}. {} (Comp.)", i + 1, player.getName());
+                }
+                else
+                {
+                    println!(" {}. {}", i + 1, player.getName());
+                }
+            }
+
+            println!();
+        }
+
+        if !error.is_empty()
+        {
+            println!("{}", error);
+            println!();
+        }
+
+        let selection = Select::with_theme(&theme).with_prompt("Choose an option (use the arrow keys).").items(&items).default(0).interact().expect("Failed to navigate menu.");
+
+        clear();
+
+        match selection
+        {
+            0 => 
+            {
+                if players.len() < 2
+                {
+                    error = "Cannot start with less than 2 players. Computer players are available if needed.";
+                }
+                else
+                {
+                    break;
+                }
+            },
+            1 => players.push(Player::new()),
+            2 => return,
+            _ => unreachable!()
+        }
+    }
 }
 
-fn titleLoop(screen:&mut Screen)
+fn printTitle()
+{
+        println!("$$$$$$$\\ $$$$$$\\  $$$$$$\\");
+        println!("$$  __$$\\\\_$$  _|$$  __$$\\");
+        println!("$$ |  $$ | $$ |  $$ /  \\__|");
+        println!("$$$$$$$  | $$ |  $$ |$$$$\\");
+        println!("$$  ____/  $$ |  $$ |\\_$$ |");
+        println!("$$ |       $$ |  $$ |  $$ |");
+        println!("$$ |     $$$$$$\\ \\$$$$$$  |");
+        println!("\\__|     \\______| \\______/");
+        println!();
+}
+
+fn titleLoop()
 {
     let stopping = AtomicBool::new(false);
+    stdout().execute(Hide).unwrap();
 
     thread::scope(|s|
         {
@@ -27,13 +105,13 @@ fn titleLoop(screen:&mut Screen)
                     let mut enterText = "Press Enter to begin";
                     while !stopping.load(Ordering::Relaxed)
                     {
-                        screen.println(enterText);
+                        printf!("{}", enterText);
 
                         enterText = if enterText.is_empty() { "Press Enter to begin"} else { "" };
 
                         thread::sleep(Duration::from_millis(500));
 
-                        screen.clearLines(1);
+                        clearLine();
                     }
                 });
             let mut _buf = String::new();
@@ -43,5 +121,5 @@ fn titleLoop(screen:&mut Screen)
             stopping.store(true, Ordering::Relaxed);
         });
 
-
+    stdout().execute(Show).unwrap();
 }
