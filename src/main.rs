@@ -5,10 +5,11 @@ mod macros;
 mod theme;
 mod screen;
 
-use std::{io::{Write, stdin, stdout}, sync::atomic::{AtomicBool, Ordering}, thread, time::Duration};
-use player::Player;
+use std::{collections::hash_map::HashMap, io::{Write, stdin, stdout}, sync::atomic::{AtomicBool, Ordering}, thread, time::Duration};
+use player::{Player, PlayerKind, CompKind};
 use dialoguer::Select;
 use crossterm::{cursor::{Hide, Show}, ExecutableCommand};
+use rand::{RngExt, rng};
 use theme::CustomTheme;
 use screen::*;
 
@@ -18,7 +19,7 @@ fn main()
 
     printTitle();
 
-    titleLoop();
+    enterLoop("Press Enter to begin");
 
     clear();
 
@@ -29,6 +30,8 @@ fn main()
 
     let mut error: &str = "";
 
+    let mut nameAmount:HashMap<String, u32> = HashMap::new();
+
     loop
     {
         if !players.is_empty()
@@ -37,13 +40,14 @@ fn main()
 
             for (i, player) in players.iter().enumerate()
             {
-                if player.getComp()
+                match player.getKind()
                 {
-                    println!(" {}. {} (Comp.)", i + 1, player.getName());
-                }
-                else
-                {
-                    println!(" {}. {}", i + 1, player.getName());
+                    PlayerKind::Comp(kind) => println!(" {}. {} ({} Comp.)", i + 1, player.getName(), match &kind
+                        {
+                            CompKind::Aggressive => "Aggressive",
+                            CompKind::Safe => "Safe"
+                        }),
+                    PlayerKind::Human => println!(" {}. {}", i + 1, player.getName())
                 }
             }
 
@@ -62,7 +66,7 @@ fn main()
 
         match selection
         {
-            0 => 
+            0 =>
             {
                 if players.len() < 2
                 {
@@ -73,10 +77,60 @@ fn main()
                     break;
                 }
             },
-            1 => players.push(Player::new()),
+            1 => 
+            {
+                let mut player = Player::new();
+                let name = player.getName();
+                *nameAmount.entry(name.clone()).or_default() += 1;
+                let amount = nameAmount[name];
+                if amount > 1
+                {
+                    player.pushToName(&amount.to_string());
+                }
+
+                players.push(player);
+            },
             2 => return,
             _ => unreachable!()
         }
+    }
+
+    let mut playing = true;
+
+    while playing
+    {
+        for player in &mut players
+        {
+            player.takeTurn();
+
+            if player.getScore() >= 100 || player.getWantsEnd()
+            {
+                playing = false;
+            }
+
+            println!();
+
+            enterLoop("Press enter to continue");
+
+            clear();
+        }
+    }
+
+    quickSort(&mut players);
+
+    println!("Leaderboard:");
+
+    for (i, player) in players.iter().rev().enumerate()
+    {
+        println!("  {}. {} {} {} pts.", i + 1, player.getName(), match player.getKind()
+            {
+                PlayerKind::Comp(kind) => match kind
+                {
+                    CompKind::Aggressive => "(Aggressive Comp.)",
+                    CompKind::Safe => "(Safe Comp.)"
+                },
+                PlayerKind::Human => ""
+            }, player.getScore());
     }
 }
 
@@ -93,7 +147,7 @@ fn printTitle()
         println!();
 }
 
-fn titleLoop()
+fn enterLoop(message: &str)
 {
     let stopping = AtomicBool::new(false);
     stdout().execute(Hide).unwrap();
@@ -102,12 +156,12 @@ fn titleLoop()
         {
             s.spawn(||
                 {
-                    let mut enterText = "Press Enter to begin";
+                    let mut enterText = message;
                     while !stopping.load(Ordering::Relaxed)
                     {
                         printf!("{}", enterText);
 
-                        enterText = if enterText.is_empty() { "Press Enter to begin"} else { "" };
+                        enterText = if enterText.is_empty() { message} else { "" };
 
                         thread::sleep(Duration::from_millis(500));
 
@@ -122,4 +176,46 @@ fn titleLoop()
         });
 
     stdout().execute(Show).unwrap();
+}
+
+fn quickSort(players: &mut [Player])
+{
+    if players.len() <= 1
+    {
+        return;
+    }
+
+    let partition = partition(players);
+
+    quickSort(&mut players[..partition]);
+    quickSort(&mut players[partition + 1..]);
+}
+
+fn partition(players: &mut [Player]) -> usize
+{
+
+    let pivot = players[rng().random_range(0..players.len())].getScore();
+
+    let mut i:usize = 0;
+    let mut j:usize = players.len() - 1;
+
+    loop
+    {
+        while i < players.len() && players[i].getScore() < pivot
+        {
+            i += 1;
+        }
+
+        while j > 0 && players[j].getScore() > pivot
+        {
+            j -= 1;
+        }
+
+        if i >= j
+        {
+            break i;
+        }
+
+        players.swap(i, j);
+    }
 }
